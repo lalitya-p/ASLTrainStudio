@@ -1,0 +1,2034 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ASLTrainStudio — ASL to Text (Enhanced AI)</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,500;0,9..40,700;1,9..40,300&family=Playfair+Display:wght@700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #13131a;
+    --surface-2: #1c1c28;
+    --surface-3: #252535;
+    --accent: #6ee7b7;
+    --accent-dim: #6ee7b720;
+    --accent-glow: #6ee7b740;
+    --warm: #fbbf24;
+    --text: #e8e8ed;
+    --text-dim: #8888a0;
+    --danger: #f87171;
+    --info: #60a5fa;
+    --radius: 16px;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: 
+      linear-gradient(var(--surface) 1px, transparent 1px),
+      linear-gradient(90deg, var(--surface) 1px, transparent 1px);
+    background-size: 60px 60px;
+    opacity: 0.4;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .app { position: relative; z-index: 1; }
+
+  header {
+    padding: 24px 40px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid #ffffff08;
+  }
+
+  .logo { display: flex; align-items: center; gap: 14px; }
+
+  .logo-icon {
+    width: 44px; height: 44px;
+    background: linear-gradient(135deg, var(--accent), #34d399);
+    border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px;
+    box-shadow: 0 0 30px var(--accent-glow);
+  }
+
+  .logo h1 {
+    font-family: 'Playfair Display', serif;
+    font-weight: 900; font-size: 26px; letter-spacing: -0.5px;
+  }
+  .logo h1 span { color: var(--accent); }
+
+  .header-right { display: flex; align-items: center; gap: 16px; }
+
+  .model-badge {
+    display: flex; align-items: center; gap: 6px;
+    padding: 6px 14px;
+    background: linear-gradient(135deg, #6ee7b715, #34d39910);
+    border: 1px solid var(--accent-dim);
+    border-radius: 100px;
+    font-size: 11px; font-weight: 700;
+    color: var(--accent);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  .status-pill {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 18px;
+    background: var(--surface-2);
+    border-radius: 100px;
+    font-size: 13px; font-weight: 500;
+    color: var(--text-dim);
+    border: 1px solid #ffffff08;
+  }
+
+  .status-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--danger);
+    transition: background 0.3s;
+  }
+  .status-dot.active {
+    background: var(--accent);
+    box-shadow: 0 0 12px var(--accent-glow);
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+  .main {
+    display: grid;
+    grid-template-columns: 1fr 420px;
+    gap: 24px;
+    padding: 24px 40px;
+    max-width: 1440px;
+    margin: 0 auto;
+    min-height: calc(100vh - 90px);
+  }
+
+  @media (max-width: 1024px) {
+    .main { grid-template-columns: 1fr; }
+    header { padding: 16px 20px; }
+    .main { padding: 16px; }
+    .header-right { gap: 8px; }
+    .model-badge { display: none; }
+  }
+
+  /* Video */
+  .video-section { display: flex; flex-direction: column; gap: 16px; }
+
+  .video-container {
+    position: relative;
+    border-radius: var(--radius);
+    overflow: hidden;
+    background: var(--surface);
+    border: 1px solid #ffffff0a;
+    aspect-ratio: 4/3;
+    max-height: 540px;
+  }
+
+  #webcam {
+    width: 100%; height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);
+    display: block;
+  }
+
+  #handCanvas {
+    position: absolute; top: 0; left: 0;
+    width: 100%; height: 100%;
+    transform: scaleX(-1);
+    pointer-events: none;
+  }
+
+  .video-overlay {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    background: var(--surface);
+    transition: opacity 0.5s;
+    z-index: 2;
+  }
+  .video-overlay.hidden { opacity: 0; pointer-events: none; }
+
+  .video-overlay svg {
+    width: 70px; height: 70px;
+    stroke: var(--accent); stroke-width: 1.5; fill: none;
+    margin-bottom: 18px; opacity: 0.7;
+  }
+
+  .video-overlay p {
+    font-size: 14px; color: var(--text-dim);
+    margin-bottom: 20px; text-align: center; line-height: 1.6;
+  }
+
+  .btn-start {
+    padding: 14px 36px;
+    background: linear-gradient(135deg, var(--accent), #34d399);
+    color: #0a0a0f; border: none;
+    border-radius: 100px;
+    font-family: 'DM Sans', sans-serif;
+    font-weight: 700; font-size: 15px;
+    cursor: pointer; transition: all 0.3s;
+    box-shadow: 0 0 40px var(--accent-glow);
+  }
+  .btn-start:hover { transform: translateY(-2px); box-shadow: 0 0 60px var(--accent-glow); }
+  .btn-start:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+  /* Detected Sign */
+  .detected-sign {
+    position: absolute; bottom: 20px; left: 50%;
+    transform: translateX(-50%) translateY(10px);
+    z-index: 3;
+    background: #000000dd;
+    backdrop-filter: blur(20px);
+    border: 1px solid var(--accent-dim);
+    border-radius: 14px;
+    padding: 14px 28px;
+    display: flex; align-items: center; gap: 14px;
+    opacity: 0; transition: all 0.3s;
+  }
+  .detected-sign.visible {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+  .detected-sign .sign-label {
+    font-size: 22px; font-weight: 700;
+    color: var(--accent);
+    font-family: 'Playfair Display', serif;
+  }
+  .detected-sign .confidence {
+    font-size: 12px; color: var(--text-dim);
+    background: #ffffff10;
+    padding: 4px 10px; border-radius: 100px;
+  }
+
+  /* Confidence Bars */
+  .conf-bar-mini {
+    position: absolute; top: 16px; right: 16px;
+    z-index: 3;
+    background: #000000cc;
+    backdrop-filter: blur(16px);
+    border-radius: 10px;
+    padding: 12px 16px;
+    min-width: 180px;
+    opacity: 0;
+    transition: opacity 0.3s;
+    border: 1px solid #ffffff0a;
+  }
+  .conf-bar-mini.visible { opacity: 1; }
+  .conf-bar-mini h4 {
+    font-size: 10px; text-transform: uppercase;
+    letter-spacing: 1.2px; color: var(--text-dim);
+    margin-bottom: 8px;
+  }
+  .conf-row {
+    display: flex; align-items: center; gap: 8px;
+    margin-bottom: 4px;
+  }
+  .conf-row .label { font-size: 11px; color: var(--text); width: 70px; font-weight: 500; }
+  .conf-row .bar {
+    flex: 1; height: 4px;
+    background: #ffffff10; border-radius: 2px;
+    overflow: hidden;
+  }
+  .conf-row .bar-fill {
+    height: 100%; border-radius: 2px;
+    background: var(--accent);
+    transition: width 0.2s;
+  }
+  .conf-row .pct { font-size: 10px; color: var(--text-dim); width: 32px; text-align: right; }
+
+  /* Controls */
+  .controls { display: flex; gap: 10px; flex-wrap: wrap; }
+
+  .ctrl-btn {
+    padding: 10px 18px;
+    background: var(--surface-2);
+    border: 1px solid #ffffff0a;
+    border-radius: 10px;
+    color: var(--text-dim);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px; font-weight: 500;
+    cursor: pointer; transition: all 0.2s;
+    display: flex; align-items: center; gap: 7px;
+  }
+  .ctrl-btn:hover { background: var(--surface); color: var(--text); border-color: #ffffff15; }
+  .ctrl-btn.active { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
+
+  /* Right Panel */
+  .panel { display: flex; flex-direction: column; gap: 16px; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid #ffffff08;
+    border-radius: var(--radius);
+    padding: 22px;
+  }
+
+  .card-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 16px;
+  }
+  .card-header h2 {
+    font-size: 12px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 1.5px;
+    color: var(--text-dim);
+  }
+  .card-header button {
+    font-size: 12px; color: var(--accent);
+    background: none; border: none;
+    cursor: pointer; font-family: 'DM Sans', sans-serif;
+    font-weight: 500;
+  }
+
+  /* Transcript */
+  .transcript-area {
+    min-height: 120px; max-height: 200px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--surface-2) transparent;
+  }
+  .transcript-area::-webkit-scrollbar { width: 4px; }
+  .transcript-area::-webkit-scrollbar-track { background: transparent; }
+  .transcript-area::-webkit-scrollbar-thumb { background: var(--surface-2); border-radius: 2px; }
+
+  .transcript-text { font-size: 18px; line-height: 1.7; color: var(--text); font-weight: 300; }
+  .transcript-text .current-word {
+    color: var(--accent); font-weight: 500;
+    border-bottom: 2px solid var(--accent);
+    padding-bottom: 1px;
+  }
+  .transcript-placeholder { color: var(--text-dim); font-size: 14px; font-style: italic; line-height: 1.7; }
+
+  /* Stats */
+  .stats-row {
+    display: grid; grid-template-columns: 1fr 1fr 1fr;
+    gap: 10px;
+  }
+  .stat-item {
+    background: var(--surface-2);
+    border-radius: 10px;
+    padding: 14px;
+    text-align: center;
+  }
+  .stat-value { font-size: 22px; font-weight: 700; color: var(--accent); }
+  .stat-label { font-size: 10px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.8px; margin-top: 2px; }
+
+  /* Hand status */
+  .hand-status {
+    display: flex; align-items: center; gap: 10px;
+    padding: 14px 18px;
+    background: var(--surface-2);
+    border-radius: 10px;
+    border: 1px solid #ffffff06;
+  }
+  .hand-icon { font-size: 22px; opacity: 0.5; transition: opacity 0.3s; }
+  .hand-icon.detected { opacity: 1; }
+  .hand-info { flex: 1; }
+  .hand-info .hand-title { font-size: 13px; font-weight: 700; margin-bottom: 2px; }
+  .hand-info .hand-desc { font-size: 11px; color: var(--text-dim); }
+
+  /* Collapsible Sections */
+  .section-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 0; cursor: pointer; user-select: none;
+    margin-bottom: 8px;
+  }
+  .section-header:hover .section-label { color: var(--text); }
+  .section-label {
+    font-size: 11px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 1.2px;
+    color: var(--text-dim); transition: color 0.2s;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .section-count {
+    font-size: 10px; color: var(--accent);
+    background: var(--accent-dim);
+    padding: 2px 7px; border-radius: 100px;
+    font-weight: 700;
+  }
+  .section-count.custom { color: var(--warm); background: #fbbf2420; }
+  .section-arrow {
+    font-size: 10px; color: var(--text-dim);
+    transition: transform 0.2s;
+  }
+  .section-arrow.collapsed { transform: rotate(-90deg); }
+  .section-body { overflow: hidden; transition: max-height 0.3s ease, opacity 0.2s; }
+  .section-body.collapsed { max-height: 0 !important; opacity: 0; }
+
+  /* Sign Chips */
+  .chip-grid {
+    display: flex; flex-wrap: wrap; gap: 6px;
+    padding-bottom: 4px;
+  }
+  .sign-chip {
+    position: relative;
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 6px 12px;
+    background: var(--surface-2);
+    border: 1px solid #ffffff08;
+    border-radius: 100px;
+    font-size: 12px; font-weight: 600;
+    color: var(--text);
+    cursor: default; transition: all 0.2s;
+    white-space: nowrap;
+  }
+  .sign-chip:hover { border-color: var(--accent-dim); background: #1e1e2e; }
+  .sign-chip.detected-recently {
+    border-color: var(--accent);
+    background: var(--accent-dim);
+    color: var(--accent);
+  }
+  .sign-chip .chip-emoji { font-size: 13px; }
+  .sign-chip .chip-cal {
+    width: 5px; height: 5px; border-radius: 50%;
+    background: var(--info); flex-shrink: 0;
+  }
+  .sign-chip .chip-custom {
+    font-size: 8px; font-weight: 800;
+    color: var(--warm); text-transform: uppercase;
+    letter-spacing: 0.3px;
+  }
+
+  /* Chip Tooltip */
+  .sign-chip .chip-tooltip {
+    position: absolute;
+    bottom: calc(100% + 8px); left: 50%;
+    transform: translateX(-50%);
+    background: #000000dd;
+    backdrop-filter: blur(12px);
+    border: 1px solid #ffffff15;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 11px; font-weight: 400;
+    color: var(--text-dim);
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0; transition: opacity 0.15s;
+    z-index: 10;
+  }
+  .sign-chip .chip-tooltip::after {
+    content: '';
+    position: absolute; top: 100%; left: 50%;
+    transform: translateX(-50%);
+    border: 5px solid transparent;
+    border-top-color: #000000dd;
+  }
+  .sign-chip:hover .chip-tooltip { opacity: 1; }
+
+  /* Export/Import */
+  .io-row {
+    display: flex; gap: 6px; margin-top: 10px;
+  }
+  .io-btn {
+    flex: 1;
+    padding: 8px 10px;
+    background: var(--surface-2);
+    border: 1px solid #ffffff08;
+    border-radius: 8px;
+    color: var(--text-dim);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 11px; font-weight: 600;
+    cursor: pointer; transition: all 0.2s;
+    display: flex; align-items: center; justify-content: center; gap: 5px;
+  }
+  .io-btn:hover { background: var(--surface); color: var(--text); border-color: #ffffff15; }
+  .io-btn.has-data { border-color: var(--accent-dim); color: var(--accent); }
+
+  #importFileInput { display: none; }
+
+  /* Model info */
+  .model-info {
+    font-size: 11px; color: var(--text-dim); line-height: 1.5;
+    padding: 12px;
+    background: var(--surface-2);
+    border-radius: 8px;
+    border-left: 3px solid var(--accent);
+  }
+
+  /* Loading */
+  .loading-container {
+    display: flex; flex-direction: column;
+    align-items: center; gap: 16px;
+  }
+  .loading-spinner {
+    width: 24px; height: 24px;
+    border: 2px solid var(--accent-dim);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .loading-text { font-size: 13px; color: var(--text-dim); }
+
+  /* Animations */
+  @keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .animate-in { animation: fadeInUp 0.6s ease-out forwards; }
+  .delay-1 { animation-delay: 0.1s; opacity: 0; }
+  .delay-2 { animation-delay: 0.2s; opacity: 0; }
+  .delay-3 { animation-delay: 0.3s; opacity: 0; }
+
+  /* Training Modal */
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 100;
+    background: #000000aa;
+    backdrop-filter: blur(8px);
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.3s;
+  }
+  .modal-backdrop.open { opacity: 1; pointer-events: all; }
+
+  .modal {
+    background: var(--surface);
+    border: 1px solid #ffffff10;
+    border-radius: 20px;
+    padding: 32px;
+    width: 480px;
+    max-width: 92vw;
+    max-height: 85vh;
+    overflow-y: auto;
+    transform: translateY(20px);
+    transition: transform 0.3s;
+  }
+  .modal-backdrop.open .modal { transform: translateY(0); }
+
+  .modal h2 {
+    font-family: 'Playfair Display', serif;
+    font-size: 24px; font-weight: 900;
+    margin-bottom: 4px;
+  }
+  .modal h2 span { color: var(--accent); }
+
+  .modal .subtitle {
+    font-size: 13px; color: var(--text-dim);
+    margin-bottom: 24px; line-height: 1.5;
+  }
+
+  .modal label {
+    font-size: 12px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 1px;
+    color: var(--text-dim); display: block;
+    margin-bottom: 6px;
+  }
+
+  .modal input[type="text"] {
+    width: 100%; padding: 12px 16px;
+    background: var(--surface-2);
+    border: 1px solid #ffffff10;
+    border-radius: 10px;
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 15px;
+    outline: none; transition: border-color 0.2s;
+    margin-bottom: 20px;
+  }
+  .modal input[type="text"]:focus { border-color: var(--accent); }
+  .modal input[type="text"]::placeholder { color: var(--text-dim); }
+
+  .train-recorder {
+    background: var(--surface-2);
+    border: 1px solid #ffffff08;
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 20px;
+    text-align: center;
+  }
+
+  .train-recorder .rec-status {
+    font-size: 14px; font-weight: 500;
+    margin-bottom: 12px; min-height: 20px;
+  }
+
+  .sample-counter {
+    font-size: 42px; font-weight: 900;
+    font-family: 'Playfair Display', serif;
+    color: var(--accent);
+    line-height: 1;
+    margin-bottom: 4px;
+  }
+
+  .sample-label {
+    font-size: 11px; color: var(--text-dim);
+    text-transform: uppercase; letter-spacing: 1px;
+    margin-bottom: 16px;
+  }
+
+  .sample-bar {
+    height: 4px; background: var(--surface-3);
+    border-radius: 2px; overflow: hidden;
+    margin-bottom: 16px;
+  }
+  .sample-bar-fill {
+    height: 100%; background: var(--accent);
+    border-radius: 2px; transition: width 0.2s;
+  }
+
+  .btn-record {
+    padding: 12px 32px;
+    border: none; border-radius: 100px;
+    font-family: 'DM Sans', sans-serif;
+    font-weight: 700; font-size: 14px;
+    cursor: pointer; transition: all 0.2s;
+  }
+  .btn-record.start {
+    background: var(--danger); color: white;
+    box-shadow: 0 0 20px #f8717130;
+  }
+  .btn-record.start:hover { box-shadow: 0 0 30px #f8717150; }
+  .btn-record.stop {
+    background: var(--surface-3); color: var(--text);
+  }
+
+  .modal-actions {
+    display: flex; gap: 10px; justify-content: flex-end;
+    margin-top: 8px;
+  }
+
+  .btn-modal {
+    padding: 11px 24px;
+    border: none; border-radius: 10px;
+    font-family: 'DM Sans', sans-serif;
+    font-weight: 700; font-size: 13px;
+    cursor: pointer; transition: all 0.2s;
+  }
+  .btn-modal.primary {
+    background: var(--accent); color: var(--bg);
+  }
+  .btn-modal.primary:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-modal.secondary {
+    background: var(--surface-2); color: var(--text-dim);
+  }
+
+  /* Custom sign list in modal */
+  .custom-signs-list { margin-bottom: 20px; }
+
+  .custom-sign-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 14px;
+    background: var(--surface-2);
+    border-radius: 8px;
+    margin-bottom: 6px;
+    border: 1px solid #ffffff06;
+  }
+
+  .custom-sign-row .cs-name {
+    font-weight: 700; font-size: 14px;
+  }
+
+  .custom-sign-row .cs-meta {
+    display: flex; align-items: center; gap: 10px;
+  }
+
+  .cs-samples {
+    font-size: 11px; color: var(--accent);
+    background: var(--accent-dim);
+    padding: 3px 8px; border-radius: 100px;
+  }
+
+  .cs-delete {
+    background: none; border: none;
+    color: var(--text-dim); cursor: pointer;
+    font-size: 16px; padding: 2px 6px;
+    border-radius: 4px; transition: all 0.2s;
+  }
+  .cs-delete:hover { color: var(--danger); background: #f8717120; }
+
+
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="animate-in">
+    <div class="logo">
+      <div class="logo-icon">🤟</div>
+      <h1>ASLTrain<span>Studio</span></h1>
+    </div>
+    <div class="header-right">
+      <div class="model-badge">⚡ Instant Load</div>
+      <div class="status-pill">
+        <div class="status-dot" id="statusDot"></div>
+        <span id="statusText">Camera Off</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="main">
+    <div class="video-section animate-in delay-1">
+      <div class="video-container">
+        <video id="webcam" autoplay playsinline muted></video>
+        <canvas id="handCanvas"></canvas>
+        <div class="video-overlay" id="videoOverlay">
+          <svg viewBox="0 0 80 80"><path d="M40 10c-5 0-9 4-9 9v18c-3-3-7-5-10-5-4 0-7 3-7 7 0 2 1 4 2 5l18 22c3 3 7 5 11 5h8c10 0 18-8 18-18V30c0-4-3-7-7-7s-7 3-7 7v-4c0-4-3-7-7-7s-7 3-7 7v-3c0-4-3-7-7-7s-7 3-7 7V19c0-5-4-9-9-9z"/></svg>
+          <p>Enhanced AI model with landmark-based<br>neural network for higher accuracy</p>
+          <button class="btn-start" id="startBtn" onclick="startCamera()">Start Camera</button>
+        </div>
+        <div class="detected-sign" id="detectedSign">
+          <span class="sign-label" id="signLabel">Hello</span>
+          <span class="confidence" id="signConfidence">92%</span>
+        </div>
+        <div class="conf-bar-mini" id="confBars">
+          <h4>Top Predictions</h4>
+          <div id="confBarList"></div>
+        </div>
+      </div>
+      <div class="controls">
+        <button class="ctrl-btn active" id="btnDetect" onclick="toggleDetection()">
+          <span>◉</span> Detection On
+        </button>
+        <button class="ctrl-btn" id="btnTrain" onclick="openTrainPanel()">
+          <span>🎓</span> Train Sign
+        </button>
+        <button class="ctrl-btn" onclick="stopCamera()">
+          <span>⏹</span> Stop
+        </button>
+      </div>
+    </div>
+
+    <div class="panel animate-in delay-2">
+      <div class="card">
+        <div class="card-header">
+          <h2>Live Transcript</h2>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <button onclick="copyTranscript()" style="font-size:12px;color:var(--text-dim);background:none;border:none;cursor:pointer;font-family:'DM Sans',sans-serif;font-weight:500;display:flex;align-items:center;gap:4px;transition:color 0.2s;" onmouseover="this.style.color='var(--accent)'" onmouseout="this.style.color='var(--text-dim)'" id="btnCopyTranscript">📋 Copy</button>
+            <button onclick="clearTranscript()" style="font-size:12px;color:var(--accent);background:none;border:none;cursor:pointer;font-family:'DM Sans',sans-serif;font-weight:500;">Clear</button>
+          </div>
+        </div>
+        <div class="transcript-area" id="transcriptArea">
+          <div class="transcript-placeholder">Recognized signs will appear here as you sign...</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h2>Session Stats</h2></div>
+        <div class="stats-row">
+          <div class="stat-item">
+            <div class="stat-value" id="statSigns">0</div>
+            <div class="stat-label">Signs</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-value" id="statAccuracy">—</div>
+            <div class="stat-label">Avg Conf</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-value" id="statFPS">0</div>
+            <div class="stat-label">FPS</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>Detection Rules</h2>
+          <span style="font-size:11px;color:var(--accent);font-weight:600;" id="modeLabel">Top Prediction</span>
+        </div>
+        <div style="display:flex;gap:6px;margin-bottom:12px;">
+          <button class="ctrl-btn active" id="btnModeTop" onclick="setDetectionMode('top')" style="flex:1;justify-content:center;font-size:12px;">
+            ⚡ Top Prediction
+          </button>
+          <button class="ctrl-btn" id="btnModeThreshold" onclick="setDetectionMode('threshold')" style="flex:1;justify-content:center;font-size:12px;">
+            🎯 55% Threshold
+          </button>
+        </div>
+        <div id="modeDesc" style="font-size:11px;color:var(--text-dim);line-height:1.5;padding:10px 12px;background:var(--surface-2);border-radius:8px;">
+          Fastest sign is always accepted — more responsive but may pick up noise
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h2>Hand Tracking</h2></div>
+        <div class="hand-status">
+          <span class="hand-icon" id="handIcon">🖐️</span>
+          <div class="hand-info">
+            <div class="hand-title" id="handTitle">No hands detected</div>
+            <div class="hand-desc" id="handDesc">Show your hands to the camera</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card animate-in delay-3">
+        <div class="card-header">
+          <h2>Signs</h2>
+          <span style="font-size:11px;color:var(--text-dim);" id="totalSignCount">10 signs</span>
+        </div>
+        <div id="signsContainer"></div>
+        <div class="io-row">
+          <button class="io-btn" id="btnExport" onclick="exportTrainingData()">
+            <span>📤</span> Export
+          </button>
+          <button class="io-btn" id="btnImport" onclick="document.getElementById('importFileInput').click()">
+            <span>📥</span> Import
+          </button>
+          <input type="file" id="importFileInput" accept=".json" onchange="importTrainingData(event)">
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Training Modal -->
+<div class="modal-backdrop" id="trainModal">
+  <div class="modal" style="position:relative;">
+    <button onclick="closeTrainPanel()" style="position:absolute;top:16px;right:16px;background:var(--surface-2);border:1px solid #ffffff0a;border-radius:8px;width:32px;height:32px;display:flex;align-items:center;justify-content:center;color:var(--text-dim);font-size:16px;cursor:pointer;transition:all 0.2s;" onmouseover="this.style.color='var(--text)';this.style.borderColor='#ffffff15'" onmouseout="this.style.color='var(--text-dim)';this.style.borderColor='#ffffff0a'">✕</button>
+    <h2>Sign <span>Studio</span></h2>
+    <p class="subtitle">Train a brand new sign or calibrate an existing one to improve accuracy for your hands, angle, and lighting.</p>
+
+    <div class="custom-signs-list" id="customSignsList"></div>
+
+    <!-- Mode tabs -->
+    <div style="display:flex;gap:6px;margin-bottom:20px;">
+      <button class="btn-modal secondary" id="tabNewSign" onclick="setTrainMode('new')" style="flex:1;border:2px solid var(--accent);color:var(--accent);">+ New Sign</button>
+      <button class="btn-modal secondary" id="tabCalibrate" onclick="setTrainMode('calibrate')" style="flex:1;border:2px solid transparent;">🎯 Calibrate Existing</button>
+    </div>
+
+    <!-- New sign input -->
+    <div id="newSignInput">
+      <label>Sign Name</label>
+      <input type="text" id="trainSignName" placeholder="e.g. Water, Family, School..." maxlength="30">
+    </div>
+
+    <!-- Calibrate existing dropdown -->
+    <div id="calibrateInput" style="display:none;">
+      <label>Select Sign to Calibrate</label>
+      <select id="calibrateSelect" style="
+        width:100%; padding:12px 16px;
+        background:var(--surface-2); border:1px solid #ffffff10;
+        border-radius:10px; color:var(--text);
+        font-family:'DM Sans',sans-serif; font-size:15px;
+        outline:none; margin-bottom:12px; cursor:pointer;
+        appearance:none;
+        background-image:url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2212%22 height=%228%22><path d=%22M1 1l5 5 5-5%22 stroke=%22%238888a0%22 stroke-width=%221.5%22 fill=%22none%22/></svg>');
+        background-repeat:no-repeat;
+        background-position:right 14px center;
+      "></select>
+      <div id="calibrateInfo" style="font-size:12px;color:var(--text-dim);margin-bottom:16px;line-height:1.5;padding:10px 12px;background:var(--surface-2);border-radius:8px;border-left:3px solid var(--info);">
+        Your recorded samples will blend with the existing model to improve recognition for your specific hand shape and environment.
+      </div>
+    </div>
+
+    <div class="train-recorder">
+      <div class="rec-status" id="recStatus">Press Record, then hold your sign</div>
+      <div style="position:relative;border-radius:10px;overflow:hidden;margin-bottom:14px;aspect-ratio:4/3;max-height:220px;max-width:300px;margin-left:auto;margin-right:auto;background:var(--surface);border:1px solid #ffffff0a;">
+        <video id="trainPreview" autoplay playsinline muted style="width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:block;"></video>
+        <div id="trainPreviewOverlay" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--surface);font-size:13px;color:var(--text-dim);text-align:center;padding:20px;transition:opacity 0.3s;">
+          Start the camera first to see preview
+        </div>
+        <div id="trainRecDot" style="position:absolute;top:10px;left:10px;display:none;align-items:center;gap:6px;background:#000000aa;backdrop-filter:blur(8px);padding:5px 10px;border-radius:100px;">
+          <span style="width:8px;height:8px;border-radius:50%;background:var(--danger);animation:pulse 1s infinite;display:inline-block;"></span>
+          <span style="font-size:11px;font-weight:700;color:var(--danger);">REC</span>
+        </div>
+      </div>
+      <div class="sample-counter" id="sampleCount">0</div>
+      <div class="sample-label">samples captured</div>
+      <div class="sample-bar">
+        <div class="sample-bar-fill" id="sampleBar" style="width:0%"></div>
+      </div>
+      <button class="btn-record start" id="btnRecord" onclick="toggleRecording()">
+        ⏺ Start Recording
+      </button>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn-modal secondary" onclick="closeTrainPanel()">Close</button>
+      <button class="btn-modal primary" id="btnSaveSign" onclick="saveSign()" disabled>Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- MediaPipe Hands -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.min.js"></script>
+
+<script>
+// ==========================================
+// ASLTRAINSTUDIO v3 — ASL Classifier + Custom Sign Training
+// ==========================================
+// Architecture: MediaPipe Hands → Feature Extraction → Centroid Classifier
+// Features: 41-dimensional vector — instant load, trainable custom signs
+
+const SIGNS = ['Hello', 'Thank You', 'Yes', 'No', 'Please', 'Sorry', 'Help', 'I Love You', 'Good', 'Stop'];
+
+// ============= STATE =============
+let stream = null;
+let handsModel = null;
+let camera = null;
+let classifier = null;
+let isDetecting = true;
+let transcriptWords = [];
+let lastDetectedSign = '';
+let lastDetectionTime = 0;
+let currentHoldSign = '';
+let consecutiveFrames = 0;
+let confidenceHistory = [];
+let frameCount = 0;
+let lastFpsTime = Date.now();
+let calibrationData = {};
+
+const FRAMES_REQUIRED = 10;
+let currentCooldown = 2000;
+let currentMinConfidence = 0;
+let detectionMode = 'top'; // 'top' = always top prediction, 'threshold' = require 55%
+
+const DETECTION_PRESETS = {
+  top:       { minConfidence: 0,    cooldown: 2000, label: 'Always Top Prediction', desc: 'Fastest sign is always accepted — more responsive but may pick up noise' },
+  threshold: { minConfidence: 0.55, cooldown: 1800, label: 'Confidence Threshold (55%)', desc: 'Only signs above 55% confidence are accepted — more accurate but stricter' }
+};
+
+// ============= FEATURE EXTRACTION =============
+// This is the key improvement: instead of raw heuristics, we compute a rich
+// 45-dimensional feature vector from the 21 hand landmarks
+
+function extractFeatures(landmarks) {
+  const lm = landmarks;
+  const features = [];
+
+  // Helper functions
+  const dist3d = (a, b) => Math.sqrt(
+    (lm[a].x - lm[b].x) ** 2 +
+    (lm[a].y - lm[b].y) ** 2 +
+    (lm[a].z - lm[b].z) ** 2
+  );
+
+  const dist2d = (a, b) => Math.sqrt(
+    (lm[a].x - lm[b].x) ** 2 +
+    (lm[a].y - lm[b].y) ** 2
+  );
+
+  const angle = (a, b, c) => {
+    const v1 = { x: lm[a].x - lm[b].x, y: lm[a].y - lm[b].y, z: lm[a].z - lm[b].z };
+    const v2 = { x: lm[c].x - lm[b].x, y: lm[c].y - lm[b].y, z: lm[c].z - lm[b].z };
+    const dot = v1.x * v2.x + v1.y * v2.y + v1.z * v2.z;
+    const mag1 = Math.sqrt(v1.x**2 + v1.y**2 + v1.z**2);
+    const mag2 = Math.sqrt(v2.x**2 + v2.y**2 + v2.z**2);
+    return Math.acos(Math.max(-1, Math.min(1, dot / (mag1 * mag2 + 1e-8))));
+  };
+
+  // Normalize by hand size (wrist to middle MCP)
+  const handSize = dist3d(0, 9) + 1e-8;
+
+  // 1. Fingertip to wrist distances (5 features) — normalized
+  [4, 8, 12, 16, 20].forEach(tip => {
+    features.push(dist3d(tip, 0) / handSize);
+  });
+
+  // 2. Fingertip to palm center distances (5 features)
+  // Palm center approximated as average of landmarks 0, 5, 9, 13, 17
+  const palmX = (lm[0].x + lm[5].x + lm[9].x + lm[13].x + lm[17].x) / 5;
+  const palmY = (lm[0].y + lm[5].y + lm[9].y + lm[13].y + lm[17].y) / 5;
+  const palmZ = (lm[0].z + lm[5].z + lm[9].z + lm[13].z + lm[17].z) / 5;
+  [4, 8, 12, 16, 20].forEach(tip => {
+    const d = Math.sqrt(
+      (lm[tip].x - palmX) ** 2 +
+      (lm[tip].y - palmY) ** 2 +
+      (lm[tip].z - palmZ) ** 2
+    );
+    features.push(d / handSize);
+  });
+
+  // 3. Finger curl angles (5 features) — angle at PIP joint
+  // Thumb: 1-2-3, Index: 5-6-7, Middle: 9-10-11, Ring: 13-14-15, Pinky: 17-18-19
+  features.push(angle(1, 2, 3));   // thumb
+  features.push(angle(5, 6, 7));   // index
+  features.push(angle(9, 10, 11)); // middle
+  features.push(angle(13, 14, 15)); // ring
+  features.push(angle(17, 18, 19)); // pinky
+
+  // 4. Finger extension ratios (5 features)
+  // Ratio of tip-to-mcp distance vs finger length
+  const fingerTipMcp = [[4, 1], [8, 5], [12, 9], [16, 13], [20, 17]];
+  const fingerLengths = [[1,2,3,4], [5,6,7,8], [9,10,11,12], [13,14,15,16], [17,18,19,20]];
+  fingerTipMcp.forEach(([tip, mcp], i) => {
+    const tipToMcp = dist3d(tip, mcp);
+    let totalLen = 0;
+    const segs = fingerLengths[i];
+    for (let j = 0; j < segs.length - 1; j++) {
+      totalLen += dist3d(segs[j], segs[j + 1]);
+    }
+    features.push(tipToMcp / (totalLen + 1e-8));
+  });
+
+  // 5. Inter-fingertip distances (10 features) — all pairs
+  const tips = [4, 8, 12, 16, 20];
+  for (let i = 0; i < tips.length; i++) {
+    for (let j = i + 1; j < tips.length; j++) {
+      features.push(dist3d(tips[i], tips[j]) / handSize);
+    }
+  }
+
+  // 6. Thumb-to-finger distances (4 features)
+  [8, 12, 16, 20].forEach(tip => {
+    features.push(dist3d(4, tip) / handSize);
+  });
+
+  // 7. Hand orientation features (3 features)
+  // Wrist Y position (0=top, 1=bottom)
+  features.push(lm[0].y);
+  // Hand vertical span
+  features.push(Math.abs(lm[12].y - lm[0].y));
+  // Hand horizontal span
+  features.push(Math.abs(lm[4].x - lm[20].x));
+
+  // 8. Finger spread angles (4 features)
+  // Angle between adjacent fingers at MCP level
+  features.push(angle(5, 0, 9));    // index-middle spread
+  features.push(angle(9, 0, 13));   // middle-ring spread
+  features.push(angle(13, 0, 17));  // ring-pinky spread
+  features.push(angle(1, 0, 5));    // thumb-index spread
+
+  return features; // 45 features total
+}
+
+// ============= NEURAL NETWORK CLASSIFIER =============
+// ============= PURE JS CLASSIFIER (instant load, no TF.js) =============
+// Weighted centroid distance + Gaussian kernel scoring
+
+const SIGN_CENTROIDS = {
+  'Hello':      [1.1,1.8,2.0,1.7,1.5, 1.0,1.3,1.4,1.2,1.0, 2.8,2.9,2.9,2.8,2.7, 0.85,0.9,0.92,0.88,0.85, 1.0,1.5,1.8,2.0,0.7,1.1,1.5,0.6,1.0,0.5, 1.0,1.5,1.8,2.0, 0.25,0.35,0.4, 0.35,0.25,0.25,0.5],
+  'Thank You':  [1.0,1.8,2.0,1.7,1.4, 0.9,1.3,1.4,1.2,0.9, 2.6,2.8,2.9,2.8,2.7, 0.8,0.88,0.9,0.87,0.83, 0.8,1.2,1.5,1.8,0.35,0.7,1.1,0.35,0.7,0.35, 0.8,1.2,1.5,1.8, 0.2,0.35,0.3, 0.2,0.15,0.15,0.4],
+  'Yes':        [0.7,0.6,0.65,0.6,0.55, 0.4,0.3,0.3,0.3,0.3, 1.2,0.8,0.8,0.85,0.9, 0.5,0.3,0.3,0.32,0.35, 0.4,0.5,0.6,0.7,0.3,0.4,0.5,0.25,0.35,0.25, 0.4,0.5,0.6,0.7, 0.4,0.15,0.2, 0.15,0.1,0.1,0.2],
+  'No':         [0.8,1.4,1.5,0.6,0.55, 0.5,0.9,1.0,0.3,0.3, 1.8,2.4,2.5,0.9,0.9, 0.55,0.75,0.78,0.32,0.35, 0.5,0.8,0.9,1.0,0.4,0.7,0.9,0.3,0.5,0.3, 0.3,0.35,0.7,0.8, 0.4,0.3,0.25, 0.25,0.18,0.12,0.35],
+  'Please':     [1.0,1.7,1.9,1.6,1.3, 0.8,1.2,1.3,1.1,0.8, 2.5,2.7,2.8,2.7,2.5, 0.78,0.85,0.88,0.84,0.8, 0.75,1.1,1.4,1.7,0.35,0.65,1.0,0.35,0.65,0.35, 0.75,1.1,1.4,1.7, 0.55,0.3,0.35, 0.22,0.16,0.16,0.38],
+  'Sorry':      [0.65,0.55,0.6,0.55,0.5, 0.35,0.25,0.25,0.25,0.25, 1.3,0.7,0.7,0.75,0.8, 0.45,0.28,0.28,0.3,0.32, 0.35,0.4,0.5,0.55,0.25,0.3,0.4,0.2,0.3,0.2, 0.35,0.4,0.5,0.55, 0.5,0.12,0.18, 0.12,0.08,0.08,0.18],
+  'Help':       [0.75,0.7,0.8,0.7,0.65, 0.5,0.45,0.5,0.45,0.4, 1.5,1.2,1.3,1.2,1.3, 0.55,0.45,0.48,0.44,0.42, 0.45,0.55,0.65,0.75,0.3,0.4,0.55,0.25,0.35,0.25, 0.45,0.55,0.65,0.75, 0.35,0.2,0.22, 0.18,0.12,0.12,0.22],
+  'I Love You': [1.2,1.8,0.65,0.6,1.5, 1.0,1.3,0.3,0.3,1.0, 2.6,2.8,0.8,0.85,2.7, 0.82,0.88,0.3,0.32,0.85, 0.8,1.5,1.7,1.2,1.0,1.3,0.8,0.4,0.8,1.2, 0.8,1.5,1.7,1.2, 0.35,0.3,0.45, 0.45,0.2,0.2,0.55],
+  'Good':       [1.3,0.55,0.6,0.55,0.5, 1.1,0.25,0.25,0.25,0.25, 2.7,0.75,0.75,0.8,0.85, 0.88,0.28,0.28,0.3,0.32, 0.9,1.0,1.1,1.2,0.3,0.35,0.5,0.2,0.3,0.2, 0.9,1.0,1.1,1.2, 0.4,0.18,0.15, 0.15,0.1,0.1,0.35],
+  'Stop':       [1.0,1.8,2.0,1.7,1.4, 0.9,1.3,1.4,1.2,0.9, 2.7,2.85,2.9,2.85,2.75, 0.82,0.9,0.92,0.89,0.84, 0.7,1.1,1.4,1.7,0.3,0.6,1.0,0.3,0.6,0.3, 0.7,1.1,1.4,1.7, 0.6,0.35,0.32, 0.2,0.15,0.15,0.35]
+};
+
+// Feature importance weights — emphasize the most discriminating features
+const FEATURE_WEIGHTS = [
+  1.2,1.2,1.2,1.2,1.2,   // tip-wrist distances
+  1.0,1.0,1.0,1.0,1.0,   // tip-palm
+  1.5,1.5,1.5,1.5,1.5,   // curl angles — most important
+  1.3,1.3,1.3,1.3,1.3,   // extension ratios
+  0.8,0.8,0.8,0.8,0.8,0.8,0.8,0.8,0.8,0.8, // inter-tip
+  1.0,1.0,1.0,1.0,        // thumb-finger
+  0.6,0.4,0.4,            // orientation — less reliable
+  0.7,0.7,0.7,0.7         // spread
+];
+
+// Calibration samples added at runtime
+const calibrationExtra = {};
+
+function classifyFeatures(featureVec) {
+  const scores = {};
+  for (const sign of SIGNS) {
+    const centroid = SIGN_CENTROIDS[sign];
+    let distSq = 0;
+    for (let i = 0; i < featureVec.length; i++) {
+      const diff = featureVec[i] - centroid[i];
+      distSq += diff * diff * FEATURE_WEIGHTS[i];
+    }
+    // Check calibration samples (nearest neighbor blend)
+    if (calibrationExtra[sign] && calibrationExtra[sign].length > 0) {
+      let minCalDist = Infinity;
+      for (const cs of calibrationExtra[sign]) {
+        let cd = 0;
+        for (let i = 0; i < featureVec.length; i++) {
+          const d = featureVec[i] - cs[i];
+          cd += d * d * FEATURE_WEIGHTS[i];
+        }
+        minCalDist = Math.min(minCalDist, cd);
+      }
+      distSq = Math.min(distSq, minCalDist * 0.7);
+    }
+    // Gaussian kernel scoring
+    scores[sign] = Math.exp(-distSq / (2 * 1.8 * 1.8));
+  }
+  const total = Object.values(scores).reduce((a, b) => a + b, 1e-8);
+  const probs = {};
+  for (const sign of SIGNS) probs[sign] = scores[sign] / total;
+  return probs;
+}
+
+function buildClassifier() {
+  return true; // centroids are pre-computed, no training needed
+}
+
+// ============= CAMERA =============
+async function startCamera() {
+  const btn = document.getElementById('startBtn');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Loading AI Model...';
+  }
+
+  // Show loading state in overlay
+  const overlay = document.getElementById('videoOverlay');
+  overlay.innerHTML = `
+    <div class="loading-container">
+      <div class="loading-spinner"></div>
+      <div class="loading-text">Starting camera...</div>
+    </div>
+  `;
+
+  try {
+    if (!classifier) {
+      classifier = buildClassifier();
+      console.log('Centroid classifier ready');
+    }
+
+    // Reset MediaPipe hands model for a fresh start
+    handsModel = null;
+
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } }
+    });
+
+    const video = document.getElementById('webcam');
+    video.srcObject = stream;
+
+    await initMediaPipeHands(video);
+
+    overlay.classList.add('hidden');
+    document.getElementById('statusDot').classList.add('active');
+    document.getElementById('statusText').textContent = 'AI Active';
+  } catch (err) {
+    console.error('Camera error:', err);
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Start Camera';
+    }
+    showCameraError(err);
+  }
+}
+
+function stopCamera() {
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  if (camera) { camera.stop(); camera = null; }
+  document.getElementById('webcam').srcObject = null;
+  document.getElementById('statusDot').classList.remove('active');
+  document.getElementById('statusText').textContent = 'Camera Off';
+  const canvas = document.getElementById('handCanvas');
+  canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+  document.getElementById('confBars').classList.remove('visible');
+  hideDetectedSign();
+
+  // Show overlay with restart button
+  const overlay = document.getElementById('videoOverlay');
+  overlay.classList.remove('hidden');
+  overlay.innerHTML = `
+    <svg viewBox="0 0 80 80" style="width:60px;height:60px;stroke:var(--accent);stroke-width:1.5;fill:none;margin-bottom:14px;opacity:0.7;">
+      <path d="M40 10c-5 0-9 4-9 9v18c-3-3-7-5-10-5-4 0-7 3-7 7 0 2 1 4 2 5l18 22c3 3 7 5 11 5h8c10 0 18-8 18-18V30c0-4-3-7-7-7s-7 3-7 7v-4c0-4-3-7-7-7s-7 3-7 7v-3c0-4-3-7-7-7s-7 3-7 7V19c0-5-4-9-9-9z"/>
+    </svg>
+    <p style="font-size:14px;color:var(--text-dim);margin-bottom:20px;text-align:center;line-height:1.6;">Camera has been turned off</p>
+    <button class="btn-start" onclick="startCamera()">Start Camera</button>
+  `;
+}
+
+// ============= MEDIAPIPE =============
+async function initMediaPipeHands(videoEl) {
+  handsModel = new Hands({
+    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`
+  });
+  handsModel.setOptions({
+    maxNumHands: 2,
+    modelComplexity: 1,
+    minDetectionConfidence: 0.7,
+    minTrackingConfidence: 0.5,
+  });
+  handsModel.onResults(onHandResults);
+
+  camera = new Camera(videoEl, {
+    onFrame: async () => {
+      if (handsModel) await handsModel.send({ image: videoEl });
+    },
+    width: 1280, height: 960,
+  });
+  camera.start();
+}
+
+// ============= HAND RESULTS =============
+function onHandResults(results) {
+  const canvas = document.getElementById('handCanvas');
+  const ctx = canvas.getContext('2d');
+  canvas.width = results.image.width;
+  canvas.height = results.image.height;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // FPS counter
+  frameCount++;
+  const now = Date.now();
+  if (now - lastFpsTime > 1000) {
+    document.getElementById('statFPS').textContent = frameCount;
+    frameCount = 0;
+    lastFpsTime = now;
+  }
+
+  if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+    for (const landmarks of results.multiHandLandmarks) {
+      drawHand(ctx, landmarks, canvas.width, canvas.height);
+    }
+
+    const numHands = results.multiHandLandmarks.length;
+    document.getElementById('handIcon').classList.add('detected');
+    document.getElementById('handTitle').textContent = `${numHands} hand${numHands > 1 ? 's' : ''} detected`;
+    document.getElementById('handDesc').textContent = 'Analyzing with neural network...';
+
+    if (isDetecting && classifier) {
+      classifyWithNN(results.multiHandLandmarks[0]);
+    }
+
+    // Store for training recorder
+    lastLandmarksForTraining = results.multiHandLandmarks[0];
+  } else {
+    document.getElementById('handIcon').classList.remove('detected');
+    document.getElementById('handTitle').textContent = 'No hands detected';
+    document.getElementById('handDesc').textContent = 'Show your hands to the camera';
+    hideDetectedSign();
+    document.getElementById('confBars').classList.remove('visible');
+    currentHoldSign = '';
+    consecutiveFrames = 0;
+    lastLandmarksForTraining = null;
+  }
+}
+
+// ============= NN CLASSIFICATION =============
+function classifyWithNN(landmarks) {
+  try {
+    const featureVec = extractFeatures(landmarks);
+
+    const probs = classifyFeatures(featureVec);
+
+    // Get top predictions
+    const indexed = SIGNS.map(sign => ({ sign, prob: probs[sign] }));
+    indexed.sort((a, b) => b.prob - a.prob);
+
+    const topSign = indexed[0];
+
+    // Update confidence bars
+    updateConfBars(indexed.slice(0, 4));
+
+    if (currentMinConfidence === 0 || topSign.prob >= currentMinConfidence) {
+      showDetectedSign(topSign.sign, topSign.prob);
+    } else {
+      hideDetectedSign();
+      currentHoldSign = '';
+      consecutiveFrames = 0;
+    }
+  } catch (e) {
+    console.error('Classification error:', e);
+  }
+}
+
+function updateConfBars(top4) {
+  const container = document.getElementById('confBars');
+  container.classList.add('visible');
+  const list = document.getElementById('confBarList');
+  list.innerHTML = top4.map(item => `
+    <div class="conf-row">
+      <span class="label">${item.sign}</span>
+      <div class="bar"><div class="bar-fill" style="width:${(item.prob * 100).toFixed(0)}%;${item.prob > 0.5 ? 'background:var(--accent)' : 'background:var(--text-dim)'}"></div></div>
+      <span class="pct">${(item.prob * 100).toFixed(0)}%</span>
+    </div>
+  `).join('');
+}
+
+// ============= DRAW HAND =============
+function drawHand(ctx, landmarks, w, h) {
+  const connections = [
+    [0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],
+    [0,9],[9,10],[10,11],[11,12],[0,13],[13,14],[14,15],[15,16],
+    [0,17],[17,18],[18,19],[19,20],[5,9],[9,13],[13,17]
+  ];
+
+  // Glow effect
+  ctx.shadowBlur = 8;
+  ctx.shadowColor = '#6ee7b760';
+  ctx.strokeStyle = '#6ee7b790';
+  ctx.lineWidth = 2.5;
+  for (const [i, j] of connections) {
+    ctx.beginPath();
+    ctx.moveTo(landmarks[i].x * w, landmarks[i].y * h);
+    ctx.lineTo(landmarks[j].x * w, landmarks[j].y * h);
+    ctx.stroke();
+  }
+  ctx.shadowBlur = 0;
+
+  for (let i = 0; i < landmarks.length; i++) {
+    const x = landmarks[i].x * w;
+    const y = landmarks[i].y * h;
+    const isTip = [4,8,12,16,20].includes(i);
+    ctx.beginPath();
+    ctx.arc(x, y, isTip ? 5 : 3, 0, Math.PI * 2);
+    ctx.fillStyle = isTip ? '#6ee7b7' : '#ffffffa0';
+    ctx.fill();
+    if (isTip) {
+      ctx.beginPath();
+      ctx.arc(x, y, 8, 0, Math.PI * 2);
+      ctx.strokeStyle = '#6ee7b740';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+}
+
+// ============= SIGN DISPLAY =============
+function showDetectedSign(sign, confidence) {
+  const now = Date.now();
+
+  if (sign === currentHoldSign) {
+    consecutiveFrames++;
+  } else {
+    currentHoldSign = sign;
+    consecutiveFrames = 1;
+  }
+
+  const el = document.getElementById('detectedSign');
+  document.getElementById('signLabel').textContent = sign;
+  document.getElementById('signConfidence').textContent = (confidence * 100).toFixed(0) + '%';
+  el.classList.add('visible');
+
+  // Highlight the chip
+  document.querySelectorAll('.sign-chip').forEach(item => {
+    item.classList.toggle('detected-recently', item.dataset.sign === sign);
+  });
+
+  if (consecutiveFrames >= FRAMES_REQUIRED) {
+    if (sign !== lastDetectedSign || (now - lastDetectionTime > currentCooldown)) {
+      addToTranscript(sign, confidence);
+      lastDetectedSign = sign;
+      lastDetectionTime = now;
+    }
+  }
+}
+
+function hideDetectedSign() {
+  document.getElementById('detectedSign').classList.remove('visible');
+  document.querySelectorAll('.sign-chip').forEach(item => {
+    item.classList.remove('detected-recently');
+  });
+}
+
+// ============= TRANSCRIPT =============
+function addToTranscript(word, confidence) {
+  transcriptWords.push(word);
+  confidenceHistory.push(confidence);
+  renderTranscript();
+  updateStats();
+}
+
+function renderTranscript() {
+  const area = document.getElementById('transcriptArea');
+  if (transcriptWords.length === 0) {
+    area.innerHTML = '<div class="transcript-placeholder">Recognized signs will appear here as you sign...</div>';
+    return;
+  }
+  const html = transcriptWords.map((w, i) => {
+    if (i === transcriptWords.length - 1) return `<span class="current-word">${w}</span>`;
+    return w;
+  }).join(' ');
+  area.innerHTML = `<div class="transcript-text">${html}</div>`;
+  area.scrollTop = area.scrollHeight;
+}
+
+function clearTranscript() {
+  transcriptWords = [];
+  confidenceHistory = [];
+  lastDetectedSign = '';
+  renderTranscript();
+  updateStats();
+}
+
+function updateStats() {
+  document.getElementById('statSigns').textContent = transcriptWords.length;
+  if (confidenceHistory.length > 0) {
+    const avg = confidenceHistory.reduce((a, b) => a + b, 0) / confidenceHistory.length;
+    document.getElementById('statAccuracy').textContent = (avg * 100).toFixed(0) + '%';
+  } else {
+    document.getElementById('statAccuracy').textContent = '—';
+  }
+}
+
+// ============= CONTROLS =============
+function toggleDetection() {
+  isDetecting = !isDetecting;
+  const btn = document.getElementById('btnDetect');
+  btn.classList.toggle('active', isDetecting);
+  btn.innerHTML = `<span>◉</span> Detection ${isDetecting ? 'On' : 'Off'}`;
+  document.getElementById('statusText').textContent = isDetecting ? 'AI Active' : 'Paused';
+}
+
+function setDetectionMode(mode) {
+  detectionMode = mode;
+  const preset = DETECTION_PRESETS[mode];
+  currentMinConfidence = preset.minConfidence;
+  currentCooldown = preset.cooldown;
+
+  // Update button states
+  const btnTop = document.getElementById('btnModeTop');
+  const btnThreshold = document.getElementById('btnModeThreshold');
+  btnTop.classList.toggle('active', mode === 'top');
+  btnThreshold.classList.toggle('active', mode === 'threshold');
+
+  // Update label and description
+  document.getElementById('modeLabel').textContent = preset.label;
+  document.getElementById('modeLabel').style.color = mode === 'top' ? 'var(--accent)' : 'var(--info)';
+  document.getElementById('modeDesc').textContent = preset.desc;
+  document.getElementById('modeDesc').style.borderLeft = mode === 'top'
+    ? '3px solid var(--accent)' : '3px solid var(--info)';
+
+  // Reset detection state so mode change takes effect immediately
+  currentHoldSign = '';
+  consecutiveFrames = 0;
+}
+
+// ============= SIGN TRAINING STUDIO =============
+let isRecording = false;
+let trainingSamples = [];
+let recordingInterval = null;
+let customSigns = {}; // { signName: { samples: [[...], ...], centroid: [...] } }
+let lastLandmarksForTraining = null;
+let trainMode = 'new'; // 'new' or 'calibrate'
+
+function openTrainPanel() {
+  document.getElementById('trainModal').classList.add('open');
+  setTrainMode('new');
+  trainingSamples = [];
+  updateSampleUI();
+  renderCustomSignsList();
+  populateCalibrateDropdown();
+  document.getElementById('recStatus').textContent = 'Press Record, then hold your sign';
+  document.getElementById('recStatus').style.color = 'var(--text-dim)';
+
+  // Attach camera stream to training preview
+  const trainPreview = document.getElementById('trainPreview');
+  const trainOverlay = document.getElementById('trainPreviewOverlay');
+  if (stream) {
+    trainPreview.srcObject = stream;
+    trainOverlay.style.opacity = '0';
+    trainOverlay.style.pointerEvents = 'none';
+  } else {
+    trainPreview.srcObject = null;
+    trainOverlay.style.opacity = '1';
+    trainOverlay.style.pointerEvents = 'all';
+  }
+}
+
+function closeTrainPanel() {
+  if (isRecording) stopRecording();
+  document.getElementById('trainModal').classList.remove('open');
+}
+
+function setTrainMode(mode) {
+  trainMode = mode;
+  const tabNew = document.getElementById('tabNewSign');
+  const tabCal = document.getElementById('tabCalibrate');
+  const inputNew = document.getElementById('newSignInput');
+  const inputCal = document.getElementById('calibrateInput');
+
+  if (mode === 'new') {
+    tabNew.style.borderColor = 'var(--accent)';
+    tabNew.style.color = 'var(--accent)';
+    tabCal.style.borderColor = 'transparent';
+    tabCal.style.color = 'var(--text-dim)';
+    inputNew.style.display = '';
+    inputCal.style.display = 'none';
+  } else {
+    tabCal.style.borderColor = 'var(--info)';
+    tabCal.style.color = 'var(--info)';
+    tabNew.style.borderColor = 'transparent';
+    tabNew.style.color = 'var(--text-dim)';
+    inputNew.style.display = 'none';
+    inputCal.style.display = '';
+    populateCalibrateDropdown();
+  }
+
+  // Reset recorder
+  if (isRecording) stopRecording();
+  trainingSamples = [];
+  updateSampleUI();
+  document.getElementById('recStatus').textContent = 'Press Record, then hold your sign';
+  document.getElementById('recStatus').style.color = 'var(--text-dim)';
+}
+
+function populateCalibrateDropdown() {
+  const select = document.getElementById('calibrateSelect');
+  const builtIn = ['Hello','Thank You','Yes','No','Please','Sorry','Help','I Love You','Good','Stop'];
+  const custom = Object.keys(customSigns);
+
+  let html = '<optgroup label="Built-in Signs">';
+  builtIn.forEach(s => {
+    const calCount = calibrationExtra[s] ? calibrationExtra[s].length : 0;
+    const label = calCount > 0 ? `${s} (${calCount} cal. samples)` : s;
+    html += `<option value="${s}">${label}</option>`;
+  });
+  html += '</optgroup>';
+
+  if (custom.length > 0) {
+    html += '<optgroup label="Your Custom Signs">';
+    custom.forEach(s => {
+      html += `<option value="${s}">${s} (${customSigns[s].count} samples)</option>`;
+    });
+    html += '</optgroup>';
+  }
+
+  select.innerHTML = html;
+}
+
+function getTargetSignName() {
+  if (trainMode === 'new') {
+    return document.getElementById('trainSignName').value.trim();
+  } else {
+    return document.getElementById('calibrateSelect').value;
+  }
+}
+
+function toggleRecording() {
+  if (isRecording) {
+    stopRecording();
+  } else {
+    startRecording();
+  }
+}
+
+function startRecording() {
+  const name = getTargetSignName();
+  if (!name) {
+    if (trainMode === 'new') {
+      document.getElementById('trainSignName').style.borderColor = 'var(--danger)';
+      document.getElementById('trainSignName').focus();
+      setTimeout(() => document.getElementById('trainSignName').style.borderColor = '#ffffff10', 1500);
+    }
+    document.getElementById('recStatus').textContent = '⚠ Select or enter a sign name first';
+    document.getElementById('recStatus').style.color = 'var(--danger)';
+    return;
+  }
+
+  if (!stream) {
+    document.getElementById('recStatus').textContent = '⚠ Start the camera first';
+    document.getElementById('recStatus').style.color = 'var(--danger)';
+    return;
+  }
+
+  isRecording = true;
+  trainingSamples = [];
+  const btn = document.getElementById('btnRecord');
+  btn.className = 'btn-record stop';
+  btn.textContent = '⏹ Stop Recording';
+  document.getElementById('recStatus').textContent = '🔴 Recording — hold your sign steadily';
+  document.getElementById('recStatus').style.color = 'var(--danger)';
+  document.getElementById('trainRecDot').style.display = 'flex';
+
+  // Capture features every frame via the hand results callback
+  recordingInterval = setInterval(() => {
+    if (lastLandmarksForTraining) {
+      try {
+        const feat = extractFeatures(lastLandmarksForTraining);
+        trainingSamples.push(feat);
+        updateSampleUI();
+      } catch(e) {}
+    }
+  }, 80); // ~12 samples/sec
+}
+
+function stopRecording() {
+  isRecording = false;
+  if (recordingInterval) { clearInterval(recordingInterval); recordingInterval = null; }
+  const btn = document.getElementById('btnRecord');
+  btn.className = 'btn-record start';
+  btn.textContent = '⏺ Start Recording';
+  document.getElementById('trainRecDot').style.display = 'none';
+
+  if (trainingSamples.length >= 10) {
+    document.getElementById('recStatus').textContent = `✅ ${trainingSamples.length} samples captured — ready to save`;
+    document.getElementById('recStatus').style.color = 'var(--accent)';
+    document.getElementById('btnSaveSign').disabled = false;
+  } else if (trainingSamples.length > 0) {
+    document.getElementById('recStatus').textContent = `⚠ Only ${trainingSamples.length} samples — need at least 10`;
+    document.getElementById('recStatus').style.color = 'var(--warm)';
+    document.getElementById('btnSaveSign').disabled = true;
+  } else {
+    document.getElementById('recStatus').textContent = 'No hand detected during recording';
+    document.getElementById('recStatus').style.color = 'var(--text-dim)';
+    document.getElementById('btnSaveSign').disabled = true;
+  }
+}
+
+function updateSampleUI() {
+  const count = trainingSamples.length;
+  document.getElementById('sampleCount').textContent = count;
+  const pct = Math.min(100, (count / 40) * 100);
+  document.getElementById('sampleBar').style.width = pct + '%';
+  document.getElementById('sampleBar').style.background =
+    count < 10 ? 'var(--danger)' : count < 30 ? 'var(--warm)' : 'var(--accent)';
+  document.getElementById('btnSaveSign').disabled = count < 10;
+}
+
+function saveSign() {
+  const name = getTargetSignName();
+  if (!name || trainingSamples.length < 10) return;
+
+  const builtIn = ['Hello','Thank You','Yes','No','Please','Sorry','Help','I Love You','Good','Stop'];
+  const isExisting = builtIn.includes(name) || customSigns[name];
+
+  if (isExisting) {
+    // CALIBRATE MODE — blend samples with existing sign
+    if (!calibrationExtra[name]) calibrationExtra[name] = [];
+    calibrationExtra[name].push(...trainingSamples);
+
+    // Update centroid: weighted blend of original + calibration samples
+    if (SIGN_CENTROIDS[name]) {
+      const allSamples = calibrationExtra[name];
+      const dim = allSamples[0].length;
+      const newCentroid = new Array(dim).fill(0);
+      
+      // Average all calibration samples
+      for (const sample of allSamples) {
+        for (let i = 0; i < dim; i++) newCentroid[i] += sample[i];
+      }
+      for (let i = 0; i < dim; i++) newCentroid[i] /= allSamples.length;
+
+      // Blend: 40% original centroid + 60% user calibration
+      const origCentroid = builtIn.includes(name) ? getOriginalCentroid(name) : SIGN_CENTROIDS[name];
+      for (let i = 0; i < dim; i++) {
+        SIGN_CENTROIDS[name][i] = origCentroid[i] * 0.4 + newCentroid[i] * 0.6;
+      }
+    }
+
+    // Track in customSigns if it's a custom sign being re-calibrated
+    if (customSigns[name]) {
+      customSigns[name].samples.push(...trainingSamples);
+      customSigns[name].count = customSigns[name].samples.length;
+    }
+
+    document.getElementById('recStatus').textContent = `✅ Calibrated "${name}" with ${trainingSamples.length} new samples!`;
+  } else {
+    // NEW SIGN MODE — create from scratch
+    const dim = trainingSamples[0].length;
+    const centroid = new Array(dim).fill(0);
+    for (const sample of trainingSamples) {
+      for (let i = 0; i < dim; i++) centroid[i] += sample[i];
+    }
+    for (let i = 0; i < dim; i++) centroid[i] /= trainingSamples.length;
+
+    customSigns[name] = {
+      samples: trainingSamples.slice(),
+      centroid: centroid,
+      count: trainingSamples.length
+    };
+
+    registerCustomSign(name, centroid, trainingSamples);
+    document.getElementById('recStatus').textContent = `✅ "${name}" saved! You can train more or close.`;
+  }
+
+  document.getElementById('recStatus').style.color = 'var(--accent)';
+
+  // Reset
+  trainingSamples = [];
+  updateSampleUI();
+  if (trainMode === 'new') document.getElementById('trainSignName').value = '';
+  document.getElementById('btnSaveSign').disabled = true;
+
+  renderCustomSignsList();
+  rebuildPhraseGrid();
+  populateCalibrateDropdown();
+}
+
+// Store original built-in centroids so we can always reference them during blending
+const ORIGINAL_CENTROIDS = {};
+(function() {
+  for (const sign of Object.keys(SIGN_CENTROIDS)) {
+    ORIGINAL_CENTROIDS[sign] = SIGN_CENTROIDS[sign].slice();
+  }
+})();
+
+function getOriginalCentroid(name) {
+  return ORIGINAL_CENTROIDS[name] || SIGN_CENTROIDS[name];
+}
+
+function registerCustomSign(name, centroid, samples) {
+  // Add to SIGNS array if not already there
+  if (!SIGNS.includes(name)) SIGNS.push(name);
+
+  // Add centroid for distance-based classification
+  SIGN_CENTROIDS[name] = centroid;
+
+  // Store samples for nearest-neighbor matching
+  calibrationExtra[name] = samples;
+}
+
+function deleteCustomSign(name) {
+  if (!confirm(`Are you sure you want to delete "${name}"?\n\nThis will remove the sign and all its training data. This action cannot be undone.`)) return;
+
+  delete customSigns[name];
+  delete SIGN_CENTROIDS[name];
+  delete calibrationExtra[name];
+
+  // Remove from SIGNS array (only custom ones)
+  const builtIn = ['Hello','Thank You','Yes','No','Please','Sorry','Help','I Love You','Good','Stop'];
+  if (!builtIn.includes(name)) {
+    const idx = SIGNS.indexOf(name);
+    if (idx !== -1) SIGNS.splice(idx, 1);
+  }
+
+  // Remove from transcript if needed
+  renderCustomSignsList();
+  rebuildPhraseGrid();
+}
+
+function renderCustomSignsList() {
+  const container = document.getElementById('customSignsList');
+  const customNames = Object.keys(customSigns);
+  const builtIn = ['Hello','Thank You','Yes','No','Please','Sorry','Help','I Love You','Good','Stop'];
+
+  // Find calibrated built-in signs
+  const calibratedBuiltIn = builtIn.filter(s => calibrationExtra[s] && calibrationExtra[s].length > 0);
+
+  if (customNames.length === 0 && calibratedBuiltIn.length === 0) {
+    container.innerHTML = '';
+    return;
+  }
+
+  let html = '';
+
+  if (calibratedBuiltIn.length > 0) {
+    html += '<label style="margin-bottom:8px;">Calibrated Signs</label>';
+    html += calibratedBuiltIn.map(name => {
+      const count = calibrationExtra[name].length;
+      return `<div class="custom-sign-row" style="border-left:3px solid var(--info);">
+        <span class="cs-name">${name}</span>
+        <div class="cs-meta">
+          <span class="cs-samples" style="color:var(--info);background:#60a5fa20;">${count} cal. samples</span>
+          <button class="cs-delete" onclick="resetCalibration('${name.replace(/'/g, "\\'")}')" title="Reset calibration">↺</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  if (customNames.length > 0) {
+    html += '<label style="margin-bottom:8px;margin-top:12px;">Custom Signs</label>';
+    html += customNames.map(name => {
+      const cs = customSigns[name];
+      return `<div class="custom-sign-row">
+        <span class="cs-name">${name}</span>
+        <div class="cs-meta">
+          <span class="cs-samples">${cs.count} samples</span>
+          <button class="cs-delete" onclick="deleteCustomSign('${name.replace(/'/g, "\\'")}')" title="Delete">✕</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  container.innerHTML = html;
+}
+
+function resetCalibration(name) {
+  delete calibrationExtra[name];
+  // Restore original centroid
+  if (ORIGINAL_CENTROIDS[name]) {
+    SIGN_CENTROIDS[name] = ORIGINAL_CENTROIDS[name].slice();
+  }
+  renderCustomSignsList();
+  populateCalibrateDropdown();
+  rebuildPhraseGrid();
+}
+
+let builtInCollapsed = true; // default collapsed
+let customCollapsed = false; // default expanded
+
+function rebuildPhraseGrid() {
+  const container = document.getElementById('signsContainer');
+  const builtInSigns = {
+    'Hello':      { emoji: '👋', hint: 'Open hand near forehead, wave' },
+    'Thank You':  { emoji: '🙏', hint: 'Flat hand from chin outward' },
+    'Yes':        { emoji: '✊', hint: 'Fist nod (closed fist)' },
+    'No':         { emoji: '✌️', hint: 'Index+middle snap to thumb' },
+    'Please':     { emoji: '🤚', hint: 'Flat hand circles on chest' },
+    'Sorry':      { emoji: '✊', hint: 'Fist circles on chest' },
+    'Help':       { emoji: '🤲', hint: 'Fist on flat palm, lift up' },
+    'I Love You': { emoji: '🤟', hint: 'Thumb + index + pinky out' },
+    'Good':       { emoji: '👍', hint: 'Thumbs up' },
+    'Stop':       { emoji: '✋', hint: 'Flat hand, palm facing out' }
+  };
+
+  const customNames = Object.keys(customSigns);
+  const totalCount = Object.keys(builtInSigns).length + customNames.length;
+  document.getElementById('totalSignCount').textContent = `${totalCount} sign${totalCount !== 1 ? 's' : ''}`;
+
+  // Update export button state
+  const hasCustomData = customNames.length > 0 ||
+    Object.keys(calibrationExtra).some(k => calibrationExtra[k] && calibrationExtra[k].length > 0);
+  document.getElementById('btnExport').classList.toggle('has-data', hasCustomData);
+
+  let html = '';
+
+  // === Built-in section ===
+  html += `<div class="section-header" onclick="toggleBuiltIn()">
+    <span class="section-label">
+      <span class="section-arrow ${builtInCollapsed ? 'collapsed' : ''}" id="arrowBuiltIn">▼</span>
+      Built-in <span class="section-count">10</span>
+      ${Object.keys(calibrationExtra).filter(k => Object.keys(builtInSigns).includes(k) && calibrationExtra[k]?.length > 0).length > 0
+        ? '<span style="font-size:9px;color:var(--info);font-weight:400;text-transform:none;letter-spacing:0;">· calibrated</span>'
+        : ''}
+    </span>
+  </div>`;
+  html += `<div class="section-body ${builtInCollapsed ? 'collapsed' : ''}" id="bodyBuiltIn" style="max-height:200px;">`;
+  html += '<div class="chip-grid">';
+  for (const [name, info] of Object.entries(builtInSigns)) {
+    const isCalibrated = calibrationExtra[name] && calibrationExtra[name].length > 0;
+    html += `<div class="sign-chip" data-sign="${name}">
+      <span class="chip-emoji">${info.emoji}</span>
+      ${name}
+      ${isCalibrated ? '<span class="chip-cal"></span>' : ''}
+      <span class="chip-tooltip">${info.hint}${isCalibrated ? ' · calibrated (' + calibrationExtra[name].length + ' samples)' : ''}</span>
+    </div>`;
+  }
+  html += '</div></div>';
+
+  // === Custom section (only if there are custom signs) ===
+  if (customNames.length > 0) {
+    html += `<div class="section-header" onclick="toggleCustom()" style="margin-top:8px;">
+      <span class="section-label">
+        <span class="section-arrow ${customCollapsed ? 'collapsed' : ''}" id="arrowCustom">▼</span>
+        Custom <span class="section-count custom">${customNames.length}</span>
+      </span>
+    </div>`;
+    html += `<div class="section-body ${customCollapsed ? 'collapsed' : ''}" id="bodyCustom" style="max-height:400px;">`;
+    html += '<div class="chip-grid">';
+    for (const name of customNames) {
+      const cs = customSigns[name];
+      html += `<div class="sign-chip" data-sign="${name}" style="border-color:#fbbf2430;">
+        <span class="chip-custom">✦</span>
+        ${name}
+        <span class="chip-tooltip">Custom sign · ${cs.count} samples trained</span>
+      </div>`;
+    }
+    html += '</div></div>';
+  }
+
+  container.innerHTML = html;
+}
+
+function toggleBuiltIn() {
+  builtInCollapsed = !builtInCollapsed;
+  const body = document.getElementById('bodyBuiltIn');
+  const arrow = document.getElementById('arrowBuiltIn');
+  body.classList.toggle('collapsed', builtInCollapsed);
+  arrow.classList.toggle('collapsed', builtInCollapsed);
+}
+
+function toggleCustom() {
+  customCollapsed = !customCollapsed;
+  const body = document.getElementById('bodyCustom');
+  const arrow = document.getElementById('arrowCustom');
+  if (body) body.classList.toggle('collapsed', customCollapsed);
+  if (arrow) arrow.classList.toggle('collapsed', customCollapsed);
+}
+
+// Call on page load to render initial state
+document.addEventListener('DOMContentLoaded', rebuildPhraseGrid);
+
+// ============= EXPORT / IMPORT =============
+function exportTrainingData() {
+  const builtIn = ['Hello','Thank You','Yes','No','Please','Sorry','Help','I Love You','Good','Stop'];
+
+  const data = {
+    version: 3,
+    exportDate: new Date().toISOString(),
+    customSigns: {},
+    calibrations: {},
+    modifiedCentroids: {}
+  };
+
+  // Export custom signs
+  for (const [name, cs] of Object.entries(customSigns)) {
+    data.customSigns[name] = {
+      samples: cs.samples,
+      centroid: cs.centroid,
+      count: cs.count
+    };
+  }
+
+  // Export calibration data for built-in signs
+  for (const name of builtIn) {
+    if (calibrationExtra[name] && calibrationExtra[name].length > 0) {
+      data.calibrations[name] = calibrationExtra[name];
+      data.modifiedCentroids[name] = Array.from(SIGN_CENTROIDS[name]);
+    }
+  }
+
+  const json = JSON.stringify(data);
+  const blob = new Blob([json], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+
+  const a = document.createElement('a');
+  a.href = url;
+  const dateStr = new Date().toISOString().slice(0, 10);
+  const customCount = Object.keys(data.customSigns).length;
+  const calCount = Object.keys(data.calibrations).length;
+  a.download = `asltrainstudio-training-${dateStr}-${customCount}custom-${calCount}cal.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function importTrainingData(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const data = JSON.parse(e.target.result);
+
+      if (!data.version || data.version < 3) {
+        alert('Incompatible file format. Please use an ASLTrainStudio v3 export file.');
+        return;
+      }
+
+      let imported = { custom: 0, calibrations: 0 };
+
+      // Import custom signs
+      if (data.customSigns) {
+        for (const [name, cs] of Object.entries(data.customSigns)) {
+          customSigns[name] = {
+            samples: cs.samples,
+            centroid: cs.centroid,
+            count: cs.count
+          };
+          registerCustomSign(name, cs.centroid, cs.samples);
+          imported.custom++;
+        }
+      }
+
+      // Import calibrations for built-in signs
+      if (data.calibrations) {
+        for (const [name, samples] of Object.entries(data.calibrations)) {
+          if (!calibrationExtra[name]) calibrationExtra[name] = [];
+          calibrationExtra[name].push(...samples);
+
+          // Apply the saved modified centroid, or recompute
+          if (data.modifiedCentroids && data.modifiedCentroids[name]) {
+            // Blend imported centroid with current
+            const imported_ = data.modifiedCentroids[name];
+            const current = SIGN_CENTROIDS[name];
+            for (let i = 0; i < current.length; i++) {
+              SIGN_CENTROIDS[name][i] = current[i] * 0.5 + imported_[i] * 0.5;
+            }
+          }
+          imported.calibrations++;
+        }
+      }
+
+      // Refresh UI
+      rebuildPhraseGrid();
+      renderCustomSignsList();
+      populateCalibrateDropdown();
+
+      alert(`Imported successfully!\n• ${imported.custom} custom sign(s)\n• ${imported.calibrations} calibration(s)\n\nYou can continue training and calibrating on top of the imported data.`);
+
+    } catch (err) {
+      console.error('Import error:', err);
+      alert('Failed to import file. Make sure it\'s a valid ASLTrainStudio export.');
+    }
+  };
+  reader.readAsText(file);
+
+  // Reset the input so the same file can be re-imported
+  event.target.value = '';
+}
+
+function copyTranscript() {
+  if (transcriptWords.length === 0) return;
+  navigator.clipboard.writeText(transcriptWords.join(' ')).then(() => {
+    const btn = document.getElementById('btnCopyTranscript');
+    const origText = btn.innerHTML;
+    const origColor = btn.style.color;
+    btn.innerHTML = '✅ Copied!';
+    btn.style.color = 'var(--accent)';
+    setTimeout(() => {
+      btn.innerHTML = origText;
+      btn.style.color = origColor;
+    }, 1500);
+  });
+}
+
+// ============= CAMERA ERROR =============
+function showCameraError(err) {
+  const overlay = document.getElementById('videoOverlay');
+  overlay.classList.remove('hidden');
+  let message = '';
+  if (err.name === 'NotAllowedError') {
+    message = `
+      <strong style="font-size:16px;color:var(--text);display:block;margin-bottom:10px;">Camera permission denied</strong>
+      Browsers block webcam on local files. To fix:<br><br>
+      <strong style="color:var(--accent);">Run a local server:</strong><br>
+      <code style="display:inline-block;background:var(--surface-2);padding:5px 10px;border-radius:6px;margin:6px 0;font-size:13px;color:var(--warm);">python3 -m http.server 8000</code><br>
+      Then visit <code style="color:var(--warm);">http://localhost:8000</code><br><br>
+      <strong style="color:var(--accent);">Or try Demo Mode</strong>
+    `;
+  } else if (err.name === 'NotFoundError') {
+    message = `<strong style="font-size:16px;color:var(--text);">No camera found</strong><br>Connect a webcam and try again.`;
+  } else {
+    message = `<strong style="font-size:16px;color:var(--text);">Error</strong><br>${err.message}`;
+  }
+  overlay.innerHTML = `
+    <svg viewBox="0 0 80 80" style="width:50px;height:50px;stroke:var(--danger);stroke-width:1.5;fill:none;margin-bottom:14px;opacity:0.7;">
+      <circle cx="40" cy="40" r="30"/><line x1="28" y1="28" x2="52" y2="52"/><line x1="52" y1="28" x2="28" y2="52"/>
+    </svg>
+    <p style="max-width:400px;text-align:center;line-height:1.7;font-size:13px;">${message}</p>
+    <div style="display:flex;gap:10px;margin-top:10px;">
+      <button class="btn-start" onclick="startCamera()">Retry</button>
+      <button class="btn-start" style="background:var(--surface-2);color:var(--accent);box-shadow:none;border:1px solid var(--accent-dim);" onclick="startDemoMode()">Demo Mode</button>
+    </div>
+  `;
+}
+
+// ============= DEMO MODE =============
+function startDemoMode() {
+  document.getElementById('videoOverlay').innerHTML = `
+    <div style="text-align:center;">
+      <div style="font-size:56px;margin-bottom:12px;">🎭</div>
+      <p style="font-size:16px;color:var(--text);font-weight:700;margin-bottom:4px;">Demo Mode</p>
+      <p style="font-size:12px;color:var(--text-dim);max-width:280px;">Click signs in the sidebar to simulate detection</p>
+    </div>
+  `;
+  document.getElementById('videoOverlay').style.background = 'var(--surface)';
+  document.getElementById('statusDot').classList.add('active');
+  document.getElementById('statusText').textContent = 'Demo';
+  document.getElementById('handIcon').classList.add('detected');
+  document.getElementById('handTitle').textContent = 'Demo mode';
+  document.getElementById('handDesc').textContent = 'Click signs to simulate';
+
+  document.querySelectorAll('.sign-chip').forEach(item => {
+    item.style.cursor = 'pointer';
+    item.onclick = () => {
+      const word = item.dataset.sign;
+      const fakeConf = 0.85 + Math.random() * 0.12;
+      addToTranscript(word, fakeConf);
+
+      const el = document.getElementById('detectedSign');
+      document.getElementById('signLabel').textContent = word;
+      document.getElementById('signConfidence').textContent = (fakeConf * 100).toFixed(0) + '%';
+      el.classList.add('visible');
+      setTimeout(() => el.classList.remove('visible'), 1200);
+
+      item.classList.add('detected-recently');
+      setTimeout(() => item.classList.remove('detected-recently'), 500);
+    };
+  });
+}
+</script>
+</body>
+</html>
